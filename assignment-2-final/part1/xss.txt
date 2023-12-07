@@ -1,0 +1,1 @@
+/buy.html?director=<script>alert("hello")</script>

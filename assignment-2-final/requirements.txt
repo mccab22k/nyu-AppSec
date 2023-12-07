@@ -1,0 +1,14 @@
+django
+from django.db import connection
+
+import re # in views.py
+
+# in models
+from django_cryptography.fields import encrypt
+
+#############
+# Encryption:
+# pip3 install django-cryptography
+# from django_cryptography.fields import encrypt (in models.py)
+# data
+##############################

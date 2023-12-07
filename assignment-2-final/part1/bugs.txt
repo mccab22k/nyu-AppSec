@@ -1,0 +1,142 @@
+
+
+> #####CROSS SITE SCRIPTING ###############
+    xss.txt: A URL starting with /foo, when visited in a browser, causes alert("hello") to be executed.
+
+    In order to do this, I wrote
+
+    /foo?query=<script>alert("hello")</script>
+    but got an error 
+    > You got the WRONG parameter name. Look for KG hint in HTML files
+    so I navigated to the TEMPLATES directory and went through until I found in item-single.html a hint that notes about "safe"
+
+    >               <!-- KG: I don't think the safe tag does what they thought
+                    it does... -->
+                <p>Endorsed by {{director|safe}}!</p>
+
+    for the webiste: 
+    127.0.0.1:8000/buy.html?director<script>alert("hello")</script>
+    for the xss I submitted this
+    /buy.html?director<script>alert("hello")</script>
+
+    This allows me to do XSS by flagging a query as director and it runs.
+    I fix this by eliminating safe from that line in items-single
+    and gift.html at line 60
+
+    ISSUE: <p>Endorsed by {{director|safe}}!</p> appears in both items-single.html and gift.html allowing a threat actor to sneak in commands using director as a flag--I do this /buy.html?director<script>alert("hello")</script>
+    SOLUTION: <p>Endorsed by {{director}}!</p> removing safe tag in both locations
+
+########################################
+### CROSS SITE RF #############
+    xsrf.html: An HTML page that, when opened in a browser, causes a gift card to be gifted to a user named test2 by the currently logged-in user.
+
+    note: exploit works but does not pass gradescope. have verified on my desktop that it gifts a card though
+
+    I attended office hours which were immensely helpful--I was trying to do the html all in the url search bar. 
+
+    I created my code, which submits successfuly...
+
+    To fix this... I need to use CSFR tokens {% csrf_token %}
+    <form method="post">{% csrf_token %}
+    uses POST:
+    gift.html -- mostly needs to be added to gift?
+    item-single.html 
+    login.html
+    register.html
+    single.html
+    use-card.html
+
+    it's also in login but I forgot to add it there --- ended up removing many of these
+
+    added this to settings
+    django.middleware.csrf.CsrfViewMiddleware
+
+        I commented out the GET line which does prevent this exploit, but I don't think it's the intended solution.
+        I uncommented that and added this to works
+                if request.method =="GET":
+                return HttpResponse("STOP DOING THAT")
+
+    The actual solution: (reference makeuseof.com/django-csrf-tokens-what-why-need)
+    1. Add to settings under middleware 
+        django.middleware.csrf.CsrfViewMiddleware
+
+    2. I added @csrf_protect to the methods in views.py 
+    and the {% csrf token % } to gift after POST which prevents the attack by essentially fingerprinting sessions keeping them unique / checking when a user submits a form
+    3. Added csrf things to views.py
+    4.     Also line 145 and 121 I commented out in views.py
+        if request.method == "GET": # and 'username' not in request.GET:
+            elif request.method == "POST": # \
+                # or request.method == "GET" and 'username' in request.GET:
+        to keep the code block from skipping
+    5. Added {% csrf_token %} to use-card and item-single and gift
+
+    ISSUE: CSRF protection is not implemented, which would fingerprint sessions and keep them unique / check when the user submits a form (which is why my form works)
+    SOLUTION: add @csrf_protect before methods in views.py, add django.middleware.csrf.CsrfViewMiddleware under middleware in settings.py, comment out portions of line 145 and 121 (as seen in bullet 4 above, add {% csrf_token} to use-card.html (line 97, 120), item-single.html (83), gift.html (83) in FORM after POST
+
+############################
+
+#######SQL INJECTION#########
+    sqli.gftcrd: A gift card file (in JSON format) that, when uploaded to a vulnerable form on the site, that will retrieve the admin user's password hash.
+
+    ****Note: patch works but does not pass gradescope.***
+
+    ISSUE:
+    Line 216 in views.py in the giftcardsite directory
+            card_query = Card.objects.raw('select id from LegacySite_card where data LIKE \'%%%s%%\'' % signature)
+    Is vulnerable to SQLI because of the extra '
+
+
+
+    We change the payload:
+                    payload = { "card_id":"1", "merchant_id":"NYU Apparel Card", "customer_id":"test123","total_value":"100", "records":[{"record_type":"amount_change","amount_added":1000,"signature":"nyu'UNION SELECT password FROM LegacySite_user WHERE username = 'admin';--"}]}
+        and need the -- to comment out anyhting that follows, we add the ' after the 2 to close the query to union it.
+        I got the fields from the database table
+
+    SOLUTION:
+   dJANGO PARAMETERIZED VULNERABILITIES FIX????
+    https://jacobian.org/2020/may/15/preventing-sqli/
+    from django.db import connection
+
+    In VIEWS do this at line 223
+            sqlq="select id from LegacySite_card where data = %s"
+            card_query= Card.objects.raw(sqlq, [signature])
+        it makes it parameterized and eliminates the open '
+
+
+###################################
+######## CMD Injection ############
+    cmdi.txt: A text file where the first line should be the vulnerable URL, and the remaining lines are of the form variable=value, representing a POST request that will execute the command touch pwned on the server. If successful, this will create an empty text file called pwned. 
+    commanf in carf_fname ---> given by ta
+
+    I originally tried doing stuff in both views and extras, but ended up just implementing this in views to fix        card_fname=re.sub(r'[^a-zA-Z0-9]','',card_fname)
+
+    Issue: card_fname doesn't automatically filter out potentially malicious lines or things a threat actor can use like $ or other symbols to sneak in commands.
+    Solution: regex expression that subs out         card_fname=re.sub(r'[^a-zA-Z0-9]','',card_fname)
+    a regex expression to sub all non alphanumerics to fix the cmdi which is effective because it uses non alphanumerics to sneak in a command
+
+
+
+When writing tests, to get login config settings, had to go to login.html
+###
+my notes:
+From Oct 7th Lecture
+you'll never going to need to open, read, or mange.py
+You'll need to run it using the repo instructions
+after set up 
+> python3 manage.py runserver
+this will give us a link / web server we can access
+
+this website is made up of multiple files in the LegacySite directory
+we'll mostly be playing with views.py, models.py, extras.py
+
+view.py uses django and has the logic that maeks the webpage run
+it includes classes of index (16), register_view (21), login_view (32), logout_view (61), buy_card_view (66), use_card_view (104) --> each function has it's own page on the site and some hav ebugs/ vulnerabiliteis we need to find
+
+buy_card_view
+this is the logic of a webpage, it says if this is a get request it's going to look at what product number it's looking at and load the respective product (line 75), and if it doesn't exist it returns 404--if you don't declare you get default of product 1
+it then stores the details of the product--name, image, price, description, and then retuturns a request that renders a "template" with the info, and this return is what returns the information to the client's browser
+to buy a card, the client sends  a POST request. (88-108) generates gift card, saves new file, and sends it back to the user
+
+/foo makes the URL relative
+
+

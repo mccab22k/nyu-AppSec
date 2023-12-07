@@ -1,0 +1,38 @@
+In order to enable the SECRET_KEY
+I created a yaml that relies on gradescopes secret key
+
+      env:
+        SECRET_KEY: ${{ secrets.GITHUB_TOKEN }}  
+
+And added this to settings while commenting out the original SECRET_KEY
+env = environ.Env()
+environ.Env.read_env()
+SECRET_KEY = env('SECRET_KEY')
+
+to encrypt I installed:
+
+Encryption:
+pip3 install django-cryptography
+from django_cryptography.fields import encrypt (in models.py)
+
+Then to fix this, we actually end up undoing our paramaterization solution from part 1, but Django will automatically paramterize if we fix this properly.
+In views.py at line 231
+        sqlq="select id from LegacySite_card where data = %s" 
+        card_query= Card.objects.raw(sqlq, [signature])
+
+I switched in this:
+        card_list=Card.objects.all()
+        card_query = []
+        for card in card_list:
+            if(signature.lower() in str(card.data.lower())):
+                card_query.append(card.id)
+                card_content=card
+
+then in the try block I commented out the original card, and set card = to card content, which I created above.
+            try:
+                # card = Card.objects.get(data=card_data)
+                card = card_content
+                card.used = True
+                card.save()
+
+Doing this allows us to compare signatures in a loop and we will be ableto know if they're used or not, and both prevent them from being used and handle any errors (because an earlier implementation kept them from being re-used but also led to an error page)
