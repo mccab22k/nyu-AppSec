@@ -1,0 +1,446 @@
+        -:    0:Source:giftcardreader.c
+        -:    0:Graph:giftcardreader.gcno
+        -:    0:Data:giftcardreader.gcda
+        -:    0:Runs:11
+        -:    1:/*
+        -:    2: * Gift Card Reading Application
+        -:    3: * Original Author: Shoddycorp's Cut-Rate Contracting
+        -:    4: * Comments added by: Justin Cappos (JAC) and Brendan Dolan-Gavitt (BDG)
+        -:    5: * Maintainer:
+        -:    6: * Date: 8 July 2020
+        -:    7: */
+        -:    8:
+        -:    9:
+        -:   10:#include "giftcard.h"
+        -:   11:#include <stdio.h>
+        -:   12:#include <string.h>
+        -:   13:#include <unistd.h>
+        -:   14:
+        -:   15:// .,~==== interpreter for THX-1138 assembly ====~,.
+        -:   16://
+        -:   17:// This is an emulated version of a microcontroller with
+        -:   18:// 16 registers, one flag (the zero flag), and display
+        -:   19:// functionality. Programs can operate on the message
+        -:   20:// buffer and use opcode 0x07 to update the display, so
+        -:   21:// that animated greetings can be created.
+function animate called 5 returned 40% blocks executed 80%
+        5:   22:void animate(char *msg, unsigned char *program) {
+        -:   23:    unsigned char regs[16];
+        5:   24:    char *mptr = msg; // TODO: how big is this buffer?
+        5:   25:    unsigned char *pc = program;
+        5:   26:    int i = 0;
+        5:   27:    int zf = 0;
+       24:   28:    while (pc < program+256) { // less 256 bytes from current pc location
+branch  0 taken 24
+branch  1 taken 0 (fallthrough)
+        -:   29:        unsigned char op, arg1, arg2;
+       24:   30:        op = *pc;
+       24:   31:        arg1 = *(pc+1);
+       24:   32:        arg2 = *(pc+2); // reading first 3 pointer bytes and then begins deref with switch
+        -:   33:        // HANG
+       24:   34:        if (arg1 == *(pc-3)){
+branch  0 taken 3 (fallthrough)
+branch  1 taken 21
+        3:   35:            printf("x09 is being exploited, exiting now\n");
+call    0 returned 3
+        3:   36:            exit(1); }
+call    0 returned 0
+       21:   37:        switch (*pc) {
+branch  0 taken 1
+branch  1 taken 1
+branch  2 taken 1
+branch  3 taken 0
+branch  4 taken 0
+branch  5 taken 1
+branch  6 taken 1
+branch  7 taken 0
+branch  8 taken 2
+branch  9 taken 1
+branch 10 taken 1
+branch 11 taken 12
+        1:   38:            case 0x00:
+        1:   39:                break;
+        1:   40:            case 0x01:
+        1:   41:                regs[arg1] = *mptr;
+        1:   42:                break;
+        1:   43:            case 0x02:
+        1:   44:                *mptr = regs[arg1];
+        1:   45:                break;
+    #####:   46:            case 0x03:
+    #####:   47:                mptr += (char)arg1;
+    #####:   48:                break;
+    #####:   49:            case 0x04:
+    #####:   50:                regs[arg2] = arg1;
+    #####:   51:                break;
+        1:   52:            case 0x05:
+        1:   53:                regs[arg1] ^= regs[arg2];
+        1:   54:                zf = !regs[arg1];
+        1:   55:                break;
+        1:   56:            case 0x06:
+        1:   57:                regs[arg1] += regs[arg2];
+        1:   58:                zf = !regs[arg1];
+        1:   59:                break;
+    #####:   60:            case 0x07:
+    #####:   61:                puts(msg);
+call    0 never executed
+    #####:   62:                break;
+        2:   63:            case 0x08:
+        2:   64:                goto done;
+        1:   65:            case 0x09:
+        1:   66:                pc += (char)arg1;
+        -:   67:                // these are lines from when I was testing
+        -:   68:                // printf("\ntest:  ");            
+        -:   69:                // unsigned char temp = (char)pc;
+        -:   70:                // printf("%u",temp);
+        1:   71:                break;
+        1:   72:            case 0x10:
+        1:   73:                if (zf) pc += (char)arg1;
+branch  0 taken 1 (fallthrough)
+branch  1 taken 0
+        1:   74:                break;
+        -:   75:        }
+       19:   76:        pc+=3;
+        -:   77:#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+        -:   78:        // Slow down animation to make it more visible (disabled if fuzzing)
+       19:   79:        usleep(5000);
+call    0 returned 19
+        -:   80:#endif
+        -:   81:    }
+    #####:   82:done:
+        2:   83:    return;
+        -:   84:}
+        -:   85:
+function get_gift_card_value called 4 returned 100% blocks executed 100%
+        4:   86:int get_gift_card_value(struct this_gift_card *thisone) {
+        -:   87:	struct gift_card_data *gcd_ptr;
+        -:   88:	struct gift_card_record_data *gcrd_ptr;
+        -:   89:	struct gift_card_amount_change *gcac_ptr;
+        4:   90:	int ret_count = 0;
+        -:   91:
+        4:   92:	gcd_ptr = thisone->gift_card_data;
+       70:   93:	for(int i=0;i<gcd_ptr->number_of_gift_card_records; i++) {
+branch  0 taken 66
+branch  1 taken 4 (fallthrough)
+       66:   94:  		gcrd_ptr = (struct gift_card_record_data *) gcd_ptr->gift_card_record_data[i];
+       66:   95:		if (gcrd_ptr->type_of_record == 1) {
+branch  0 taken 1 (fallthrough)
+branch  1 taken 65
+        1:   96:			gcac_ptr = gcrd_ptr->actual_record;
+        1:   97:			ret_count += gcac_ptr->amount_added;
+        -:   98:		}
+        -:   99:	}
+        4:  100:	return ret_count;
+        -:  101:}
+        -:  102:
+function print_gift_card_info called 7 returned 57% blocks executed 91%
+        7:  103:void print_gift_card_info(struct this_gift_card *thisone) {
+        -:  104:	struct gift_card_data *gcd_ptr;
+        -:  105:	struct gift_card_record_data *gcrd_ptr;
+        -:  106:	struct gift_card_amount_change *gcac_ptr;
+        -:  107:    	struct gift_card_program *gcp_ptr;
+        -:  108:
+        7:  109:	gcd_ptr = thisone->gift_card_data;
+        7:  110:	printf("   Merchant ID: %32.32s\n",gcd_ptr->merchant_id);
+call    0 returned 7
+        7:  111:	printf("   Customer ID: %32.32s\n",gcd_ptr->customer_id);
+call    0 returned 7
+        7:  112:	printf("   Num records: %d\n",gcd_ptr->number_of_gift_card_records);
+call    0 returned 7
+       10:  113:	for(int i=0;i<gcd_ptr->number_of_gift_card_records; i++) {
+branch  0 taken 6
+branch  1 taken 4 (fallthrough)
+        6:  114:  		gcrd_ptr = (struct gift_card_record_data *) gcd_ptr->gift_card_record_data[i];
+        6:  115:		if (gcrd_ptr->type_of_record == 1) {
+branch  0 taken 1 (fallthrough)
+branch  1 taken 5
+        1:  116:			printf("      record_type: amount_change\n");
+call    0 returned 1
+        1:  117:			gcac_ptr = gcrd_ptr->actual_record;
+        1:  118:			printf("      amount_added: %d\n",gcac_ptr->amount_added);
+call    0 returned 1
+        1:  119:			if (gcac_ptr->amount_added>0) {
+branch  0 taken 1 (fallthrough)
+branch  1 taken 0
+        1:  120:				printf("      signature: %32.32s\n",gcac_ptr->actual_signature);
+call    0 returned 1
+        -:  121:			}
+        -:  122:		}
+        5:  123:		else if (gcrd_ptr->type_of_record == 2) {
+branch  0 taken 0 (fallthrough)
+branch  1 taken 5
+    #####:  124:			printf("      record_type: message\n");
+call    0 never executed
+    #####:  125:			printf("      message: %s\n",(char *)gcrd_ptr->actual_record);
+call    0 never executed
+        -:  126:		}
+        5:  127:		else if (gcrd_ptr->type_of_record == 3) {
+branch  0 taken 5 (fallthrough)
+branch  1 taken 0
+        5:  128:            gcp_ptr = gcrd_ptr->actual_record;
+        5:  129:			printf("      record_type: animated message\n");
+call    0 returned 5
+        -:  130:            // BDG: Hmm... is message guaranteed to be null-terminated?
+        5:  131:            printf("      message: %s\n", gcp_ptr->message);
+call    0 returned 5
+        5:  132:            printf("  [running embedded program]  \n");
+call    0 returned 5
+        5:  133:            animate(gcp_ptr->message, gcp_ptr->program);
+call    0 returned 2
+        -:  134:		}
+        -:  135:	}
+        4:  136:	printf("  Total value: %d\n\n",get_gift_card_value(thisone));
+call    0 returned 4
+call    1 returned 4
+        4:  137:}
+        -:  138:
+        -:  139:// Added to support web functionalities
+function gift_card_json called 0 returned 0% blocks executed 0%
+    #####:  140:void gift_card_json(struct this_gift_card *thisone) {
+        -:  141:    struct gift_card_data *gcd_ptr;
+        -:  142:    struct gift_card_record_data *gcrd_ptr;
+        -:  143:    struct gift_card_amount_change *gcac_ptr;
+    #####:  144:    gcd_ptr = thisone->gift_card_data;
+    #####:  145:    printf("{\n");
+call    0 never executed
+    #####:  146:    printf("  \"merchant_id\": \"%32.32s\",\n", gcd_ptr->merchant_id);
+call    0 never executed
+    #####:  147:    printf("  \"customer_id\": \"%32.32s\",\n", gcd_ptr->customer_id);
+call    0 never executed
+    #####:  148:    printf("  \"total_value\": %d,\n", get_gift_card_value(thisone));
+call    0 never executed
+call    1 never executed
+    #####:  149:    printf("  \"records\": [\n");
+call    0 never executed
+    #####:  150:	for(int i=0;i<gcd_ptr->number_of_gift_card_records; i++) {
+branch  0 never executed
+branch  1 never executed
+    #####:  151:        gcrd_ptr = (struct gift_card_record_data *) gcd_ptr->gift_card_record_data[i];
+    #####:  152:        printf("    {\n");
+call    0 never executed
+    #####:  153:        if (gcrd_ptr->type_of_record == 1) {
+branch  0 never executed
+branch  1 never executed
+    #####:  154:            printf("      \"record_type\": \"amount_change\",\n");
+call    0 never executed
+    #####:  155:            gcac_ptr = gcrd_ptr->actual_record;
+    #####:  156:            printf("      \"amount_added\": %d,\n",gcac_ptr->amount_added);
+call    0 never executed
+    #####:  157:            if (gcac_ptr->amount_added>0) {
+branch  0 never executed
+branch  1 never executed
+    #####:  158:                printf("      \"signature\": \"%32.32s\"\n",gcac_ptr->actual_signature);
+call    0 never executed
+        -:  159:            }
+        -:  160:        }
+    #####:  161:        else if (gcrd_ptr->type_of_record == 2) {
+branch  0 never executed
+branch  1 never executed
+    #####:  162:			printf("      \"record_type\": \"message\",\n");
+call    0 never executed
+    #####:  163:			printf("      \"message\": \"%s\"\n",(char *)gcrd_ptr->actual_record);
+call    0 never executed
+        -:  164:        }
+    #####:  165:        else if (gcrd_ptr->type_of_record == 3) {
+branch  0 never executed
+branch  1 never executed
+    #####:  166:            struct gift_card_program *gcp = gcrd_ptr->actual_record;
+    #####:  167:			printf("      \"record_type\": \"animated message\",\n");
+call    0 never executed
+    #####:  168:			printf("      \"message\": \"%s\",\n",gcp->message);
+call    0 never executed
+        -:  169:            // programs are binary so we will hex for the json
+    #####:  170:            char *hexchars = "01234567890abcdef";
+        -:  171:            char program_hex[512+1];
+    #####:  172:            program_hex[512] = '\0';
+        -:  173:            int i;
+    #####:  174:            for(i = 0; i < 256; i++) {
+branch  0 never executed
+branch  1 never executed
+    #####:  175:                program_hex[i*2] = hexchars[((gcp->program[i] & 0xf0) >> 4)];
+    #####:  176:                program_hex[i*2+1] = hexchars[(gcp->program[i] & 0x0f)];
+        -:  177:            }
+    #####:  178:			printf("      \"program\": \"%s\"\n",program_hex);
+call    0 never executed
+        -:  179:        }
+    #####:  180:        if (i < gcd_ptr->number_of_gift_card_records-1)
+branch  0 never executed
+branch  1 never executed
+    #####:  181:            printf("    },\n");
+call    0 never executed
+        -:  182:        else
+    #####:  183:            printf("    }\n");
+call    0 never executed
+        -:  184:    }
+    #####:  185:    printf("  ]\n");
+call    0 never executed
+    #####:  186:    printf("}\n");
+call    0 never executed
+    #####:  187:}
+        -:  188:
+        -:  189:
+function gift_card_reader called 11 returned 64% blocks executed 96%
+       11:  190:struct this_gift_card *gift_card_reader(FILE *input_fd) {
+        -:  191:
+       11:  192:	struct this_gift_card *ret_val = malloc(sizeof(struct this_gift_card));
+        -:  193:
+        -:  194:    void *optr;
+        -:  195:	void *ptr;
+        -:  196:
+        -:  197:	// Loop to do the whole file
+       21:  198:	while (!feof(input_fd)) {
+call    0 returned 21
+branch  1 taken 14
+branch  2 taken 7 (fallthrough)
+        -:  199:
+        -:  200:		struct gift_card_data *gcd_ptr;
+        -:  201:		/* JAC: Why aren't return types checked? */
+       14:  202:		fread(&ret_val->num_bytes, 4,1, input_fd);
+call    0 returned 14
+        -:  203:        /*2.1.1) Try to crash the giftcardreader with crash1.gft (HINT: check malloc calls). (0/2)
+        -:  204:        
+        -:  205:        Test Failed: False is not true : Exit code: 1 Crash1.gft 
+        -:  206:         failed to crash the original giftcardreader. Consider how 
+        -:  207:         you can make a NULL pointer from a malloc call such as the one 
+        -:  208:         on line 189. This would make line 190 read from a  null pointer, 
+        -:  209:         causing a crash.
+        -:  210:         ---> I believe that the referenced lines actually correlate to 
+        -:  211:         198 and 199 in the template, and now 207 and 210 with my current modifications
+        -:  212:         */
+        -:  213:
+        -:  214:		// Make something the size of the rest and read it in
+       14:  215:		ptr = malloc(ret_val->num_bytes);
+        -:  216:        //Crash2 and Crash1
+       14:  217:        if (ptr ==NULL){printf("NULL found, exiting to prevent crash \n"); exit(1);} // previously had return 0
+branch  0 taken 3 (fallthrough)
+branch  1 taken 11
+call    2 returned 3
+call    3 returned 0
+       11:  218:		fread(ptr, ret_val->num_bytes, 1, input_fd);
+call    0 returned 11
+        -:  219:
+       11:  220:        optr = ptr-4;
+        -:  221:
+       11:  222:		gcd_ptr = ret_val->gift_card_data = malloc(sizeof(struct gift_card_data));
+       11:  223:		gcd_ptr->merchant_id = ptr;
+       11:  224:		ptr += 32;
+        -:  225://		printf("VD: %d\n",(int)ptr - (int) gcd_ptr->merchant_id);
+       11:  226:		gcd_ptr->customer_id = ptr;
+       11:  227:		ptr += 32;
+        -:  228:		/* JAC: Something seems off here... */
+       11:  229:		gcd_ptr->number_of_gift_card_records = *((char *)ptr);
+       11:  230:		ptr += 4;
+        -:  231:
+       11:  232:		gcd_ptr->gift_card_record_data = (void *)malloc(gcd_ptr->number_of_gift_card_records*sizeof(void*));
+        -:  233:
+        -:  234:		// Now ptr points at the gift card recrod data
+      158:  235:		for (int i=0; i < gcd_ptr->number_of_gift_card_records; i++){
+branch  0 taken 148
+branch  1 taken 10 (fallthrough)
+        -:  236:			//printf("i: %d\n",i);
+        -:  237:			struct gift_card_record_data *gcrd_ptr;
+      148:  238:			gcrd_ptr = gcd_ptr->gift_card_record_data[i] = malloc(sizeof(struct gift_card_record_data));
+        -:  239:			struct gift_card_amount_change *gcac_ptr;
+      148:  240:			gcac_ptr = gcrd_ptr->actual_record = malloc(sizeof(struct gift_card_record_data));
+        -:  241:            struct gift_card_program *gcp_ptr;
+      148:  242:			gcp_ptr = malloc(sizeof(struct gift_card_program));
+        -:  243:
+      148:  244:			gcrd_ptr->record_size_in_bytes = *((char *)ptr);
+        -:  245:            //printf("rec at %x, %d bytes\n", ptr - optr, gcrd_ptr->record_size_in_bytes);
+      148:  246:			ptr += 4;
+        -:  247:			//printf("record_data: %d\n",gcrd_ptr->record_size_in_bytes);
+      148:  248:			gcrd_ptr->type_of_record = *((char *)ptr);
+      148:  249:			ptr += 4;
+        -:  250:            //printf("type of rec: %d\n", gcrd_ptr->type_of_record);
+        -:  251:
+        -:  252:			// amount change
+      148:  253:			if (gcrd_ptr->type_of_record == 1) {
+branch  0 taken 1 (fallthrough)
+branch  1 taken 147
+        1:  254:				gcac_ptr->amount_added = *((int*) ptr);
+        1:  255:				ptr += 4;
+        -:  256:
+        -:  257:				// don't need a sig if negative
+        -:  258:				/* JAC: something seems off here */
+        -:  259:				if (gcac_ptr < 0) break;
+        -:  260:
+        1:  261:				gcac_ptr->actual_signature = ptr;
+        1:  262:				ptr+=32;
+        -:  263:			}
+        -:  264:			// message
+      148:  265:			if (gcrd_ptr->type_of_record == 2) {
+branch  0 taken 0 (fallthrough)
+branch  1 taken 148
+    #####:  266:				gcrd_ptr->actual_record = ptr;
+        -:  267:				// advance by the string size + 1 for nul
+        -:  268:                // BDG: does not seem right
+    #####:  269:				ptr=ptr+strlen((char *)gcrd_ptr->actual_record)+1;
+        -:  270:			}
+        -:  271:            // BDG: gift cards can run code?? Might want to check this one carefully...
+        -:  272:            // text animatino (BETA)
+      148:  273:            if (gcrd_ptr->type_of_record == 3) {
+branch  0 taken 5 (fallthrough)
+branch  1 taken 143
+        5:  274:                gcp_ptr->message = malloc(32);
+        5:  275:                gcp_ptr->program = malloc(256);
+        5:  276:                memcpy(gcp_ptr->message, ptr, 32);
+        5:  277:                ptr+=32;
+        5:  278:                memcpy(gcp_ptr->program, ptr, 256);
+        5:  279:                ptr+=256;
+        5:  280:                gcrd_ptr->actual_record = gcp_ptr;
+        -:  281:            }
+        -:  282:
+      148:  283:            if (gcrd_ptr->type_of_record > 3) {
+branch  0 taken 1 (fallthrough)
+branch  1 taken 147
+        1:  284:                printf("unknown record type: %d\n", gcrd_ptr->type_of_record);
+call    0 returned 1
+        1:  285:                exit(1);
+call    0 returned 0
+        -:  286:            }
+        -:  287:		}
+        -:  288:	}
+        7:  289:	return ret_val;
+        -:  290:}
+        -:  291:
+        -:  292:struct this_gift_card *thisone;
+        -:  293:
+function main called 11 returned 36% blocks executed 50%
+       11:  294:int main(int argc, char **argv) {
+       11:  295:    if (argc != 3) {
+branch  0 taken 0 (fallthrough)
+branch  1 taken 11
+    #####:  296:        fprintf(stderr, "usage: %s <1|2> file.gft\n", argv[0]);
+call    0 never executed
+    #####:  297:        fprintf(stderr, "  - Use 1 for text output, 2 for JSON output\n");
+call    0 never executed
+    #####:  298:        return 1;
+        -:  299:    }
+       11:  300:	FILE *input_fd = fopen(argv[2],"r");
+call    0 returned 11
+       11:  301:    if (!input_fd) {
+branch  0 taken 0 (fallthrough)
+branch  1 taken 11
+    #####:  302:        fprintf(stderr, "error opening file\n");
+call    0 never executed
+    #####:  303:        return 1;
+        -:  304:    }
+       11:  305:	thisone = gift_card_reader(input_fd);
+call    0 returned 7
+        -:  306:
+        -:  307:    //crash2
+       7*:  308:    if(thisone==NULL){printf("pointer is 0, exit to prevent issues\n"); exit(1);} // previously had return 0
+branch  0 taken 0 (fallthrough)
+branch  1 taken 7
+call    2 never executed
+call    3 never executed
+        7:  309:	if (argv[1][0] == '1') print_gift_card_info(thisone);
+branch  0 taken 7 (fallthrough)
+branch  1 taken 0
+call    2 returned 4
+    #####:  310:    else if (argv[1][0] == '2') gift_card_json(thisone);
+branch  0 never executed
+branch  1 never executed
+call    2 never executed
+        -:  311:
+        4:  312:	return 0;
+        -:  313:}

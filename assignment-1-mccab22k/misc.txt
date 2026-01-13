@@ -1,0 +1,200 @@
+############################
+### CRASH 3 TEXT AS GFT
+This file is in the parent directory, and just shows that a text file saved as gft is handled properly in a way foreign characters in CRASH1 are not.
+A blank text also did nothing, and a blank GFT (writing genanim to set data =0) did nothing
+If I remember correctly, I also tried generating an extremely long file but this was also already handled.
+
+############################
+### CRASH 4 USING A "." / manipulating the 4th character
+I noticed specifically that starting the hex editor with 00 00 00 and then inserting BD would cause a seg fault as well, so the code isn't equipped to take a char for initial input (otuside of as the very first three chars)
+These cause seg faults:
+00 00 00 BD .
+
+Crash
+This causes a seg fault as a wrong type file that it still accepts, you can see the thumbnail shows its a text as a gft
+It's pretty specific which hex actually gets read as a null though, as regular text is accepted.
+These are similar to my crashes--discussed with Kevin about this issue with my fuzzing and debugging.
+
+
+These inconsistenly cause seg faults and I'm not sure why
+00 00 00 00 5E ^ (I don't know why you can't put 5E earlier)
+00 00 00 00 40 @
+00 00 00 00 25 %
+00 00 00 00 21 !
+
+#####################
+COVERAGE
+ran 
+	gcc --coverage -o -cov_gcreader cov_gcreader.c (note, must run this not what it's synonymous for, or the -lgcov addition) to create the right files.
+	make test
+	lcov --capture --directory . --output-file coverage.info
+	genhtml coverage.info --output-directory out
+	open out/index.html   (this command opened the html for me which showed 68.8% line coverage, which is 121/176 or 83.3% of functions (5/6)
+	
+once I clicked through, I saw my code shows 0x03 and 0x04 and 0x07 are some notable issues 
+I used genanim to add a line to genanim  data += b'\x03' +b'a' which literally any input for crashes, and this is another coverage?
+
+
+	
+I created coverage files that are text and empty (cov4,cov5) to demonstrate further that my current code doesn't crash
+cov2 is empty text
+cov1 is text
+ also resolves some of the issues with early 00! Again, checking for null or empty.
+
+
+FUZZING
+To fuzz, I needed to use <su -> in order to go into root, so I could properly isntall AFL--I couldn't do the docker set up fully (I couldn't install AFL on docker outside of root even after adding user to sudoers), or I could but it installed it only in root. I ended up git cloning and sudo apt get install afl++.
+
+To fuzz I ran twice, once before I'd fully figured out coverage and once after
+
+first time:
+boxuser@Ubuntu-App-Sec:~/Documents/AppSec/assignment-1-mccab22k$ 
+    	sudo apt install afl++-clang
+    	AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1
+
+su -
+   	echo core >/proc/sys/kernel/core_pattern
+
+    	exit
+
+
+vboxuser
+	afl-fuzz -i testcases/ -o fuzz_out/ ./giftcardreader 1 @@
+	
+saved results:
+132 total crashes
+10 hangs
+28 crashes
+
+// while doing this I had to delete the fuzz_out folder I'd manually created
+
+then input
+	for f in fuzz_out/default/crashes/id*; do ./giftcardreader 1 "$f"; echo "f val: "; echo $f; done
+
+
+second time:
+AFL_SKIP_BIN_CHECK=1
+
+afl--gcc --coverage -o giftcardreader giftcardreader.c
+afl-fuzz -i testcases/ -o fuzz_out/ ./giftcardreader @@
+
+The second time I ran it, it produced:
+31 favored items (26.5%)
+37 new edges  (31.62%)
+166 total crashes (4 saved)
+13 total timeouts (5 saved)
+
+I ran this 
+gcc -fsanitize=address -g -o giftcardreader_clean giftcardreader_clean.c
+then the for loop over it
+
+fuzzer 4
+heap-buffer-overflow on address 0x60c0000000b2 at pc 0x7f764303a397 bp 0x7ffde05db500 sp 0x7ffde05daca8
+
+fuzzer 5
+heap-buffer-overflow on address 0x61100000003d at pc 0x561c3536a696 bp 0x7ffcaa2185c0 sp 0x7ffcaa2185b0
+
+
+
+Fuzzer 1 also exploits pointer += and is fixed using the existing fix, 
+Fuzzer 2 causes issues because of the initials chars. 
+Fuzzer 3 has specifically to do with the string of 00s at the beginning similar to my crash 4
+These use the same soutions as my crashes
+
+########################
+####################
+MISC NOTES BELOW
+
+Writing any changes to the Makefile made it fail in the github yaml workflow
+######################################
+FUZZING
+su - 
+for root
+
+
+I ended up setting docker up in ROOT using su - and then installing AFL
+However, installing AFL and setting it up worked, but when I navigated to my assignments folderI
+I didn't really have access to any of them because of the containers / root thing?
+
+So I went back to regular command line, but had issues with my vboxuser not being added to
+sudoers evne though I'd added it.
+
+since docker pull aflplusplus/aflplusplus wasn't working from terminal vboxuser, I used the
+git clone, and then make distrib, which installed it?
+
+I later did sudo apt get install afl++ because I was having trouble, so I have 3 instances now of 
+this tool installed. 
+
+tried running this from 
+
+vboxuser@Ubuntu-App-Sec:~/Documents/AppSec/assignment-1-mccab22k$ afl-fuzz -i testcases/invalid/ -o fuzz_out ./giftcardreader 1 @@
+[-]  SYSTEM ERROR : Unable to open 'fuzz_out/default'
+    Stop location : handle_existing_out_dir(), src/afl-fuzz-init.c:1596
+       OS message : Permission denied
+
+vboxuser@Ubuntu-App-Sec:~/Documents/AppSec/assignment-1-mccab22k$ afl-fuzz -i testfiles/invalid/ -o fuzz_out/ ./giftcardreader 1 @@
+[-]  SYSTEM ERROR : Unable to open 'fuzz_out//default'
+    Stop location : handle_existing_out_dir(), src/afl-fuzz-init.c:1596
+       OS message : Permission denied
+
+vboxuser@Ubuntu-App-Sec:~/Documents/AppSec/assignment-1-mccab22k$ afl-fuzz -i testfiles/invalid/ -o /fuzz_out ./giftcardreader 1 @@
+[-]  SYSTEM ERROR : Unable to create '/fuzz_out'
+    Stop location : setup_dirs_fds(), src/afl-fuzz-init.c:1920
+       OS message : Permission denied
+
+vboxuser@Ubuntu-App-Sec:~/AFLplusplus$ sudo afl-fuzz -i /home/vboxuser/Documents/AppSec/assignment-1-mccab22k/testcases/invalid/ -o /home/vboxuser/Documents/AppSec/assignment-1-mccab22k/fuzz_out/ /home/vboxuser/Documents/AppSec/assignment-1-mccab22k/testcomp 1 @@
+[-] Looks like the target binary is not instrumented! The fuzzer depends on
+    compile-time instrumentation to isolate interesting test cases while
+    mutating the input data. For more information, and for tips on how to
+    instrument binaries, please see docs/README.md.
+
+    When source code is not available, you may be able to leverage QEMU
+    mode support. Consult the README.md for tips on how to enable this.
+
+    If your target is an instrumented binary (e.g. with zafl, retrowrite,
+    etc.) then set 'AFL_SKIP_BIN_CHECK=1'
+
+    (It is also possible to use afl-fuzz as a traditional, non-instrumented
+    fuzzer. For that use the -n option - but expect much worse results.)
+
+[-] PROGRAM ABORT : No instrumentation detected
+         Location : check_binary(), src/afl-fuzz-init.c:2788
+
+
+
+vboxuser@Ubuntu-App-Sec:~/AFLplusplus$ afl-clang -fsanitize=undefined giftcardreader.c -o giftcardreader
+but got errors about the giftcardreader.c not existing
+
+
+TO SOLVE THIS I ENDED UP RESTARTING MY COMPUTER AND IN A FRESH TERMINAL, DELETING MY FUZZ_OUT FOLDER AND RUNNING:
+
+vboxuser@Ubuntu-App-Sec:~/Documents/AppSec/assignment-1-mccab22k$ 
+    sudo apt install afl++-clang
+    AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1
+
+su -
+    echo core >/proc/sys/kernel/core_pattern
+
+    exit
+
+(I think deleting my folder was the key step)
+vboxuser@Ubuntu-App-Sec:~/Documents/AppSec/assignment-1-mccab22k$ afl-fuzz -i testcases/ -o fuzz_out/ ./giftcardreader 1 @@
+
+And then let it run for a bit.
+
+I got some crashes and hangs results.
+
+RAn 
+for f in fuzz_out/default/crashes/id*; do ./giftcardreader 1 "$f"; echo "f val: "; echo $f; done
+
+to see what I don't handle.
+
+    if(thisone==NULL){printf("pointer is 0, exit to prevent crash\n"); exit(1);} // previously had return 0
+
+
+this code fixed any latent breaks, although my first code also seems to solve for a lot of whatthe fuzzer found
+
+Fuzzer 1 exploits x09 and is fixed by my existing fixed
+Fuzzer 2 is the same
+
+

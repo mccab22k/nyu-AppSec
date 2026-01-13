@@ -1,0 +1,356 @@
+Part 2.2 Shutting out the world
+Remove the possibility of other applications using intents to launch activities of your application in AndroidManifest.xml
+
+I removed changed instances of 
+            android:exported="true" to "false" (except main activity)
+
+        and deleted the code between 
+            <intent-filter>
+
+            </intent-filter>
+        for all instances except main activity
+
+Part 3 Can You Read Me Out There
+
+I switched http to https at these lines:
+SecondFragment (GiftcardSite > app > src > main > java)
+Line 48 (line 71 is already https)
+
+ThirdFragment.kt (GiftcardSite > app > src > main > java)
+Line 46
+
+CardScrollingActivity (GiftcardSite > app > src > main > java)
+59, 98, 123
+
+ProductScrollingActivity.kt (GiftcardSite > app > src > main > java)
+61,101,127
+
+UseCard.kt (GiftcardSite > app > src > main > java)
+35,43
+
+GetCard.kt (GiftcardSite > app > src > main > java)
+31,40
+
+CardRecyclerViewAdapter.kt (GiftcardSite > app > src > main > java > api > model)
+21
+
+RecyclerViewAdapter.kt (GiftcardSite > app > src > main > java > api > model)
+23
+
+Reporter.kt (GiftcardSite > app > src > main > java > api > model)
+22, 47
+
+strings.xml ( giftcardsite> app > src > main > res > Values)
+22
+
+
+In android manifest,
+		android:usesCleartextTraffic="false"
+
+Part 4
+
+    UseCard.kt at line 37
+            var token : String = "Token " + loggedInUser?.token.toString()
+        token is vulnerable because it's concated with "Token" and username; so if an attacker has a username, they can just concat it with the word "Token" to auth--since it's web and rest api, oauth2 token could patch this
+
+    CardInterface.kt
+            public interface CardInterface {
+                @PUT("/api/use/{card_number}")
+                fun useCard(@Path("card_number") card_number: Int?, @Header("Authorization") authHeader: String): Call<Card?>
+
+                @GET("/api/cards")
+                fun getCards(@Header("Authorization") authHeader: String): Call<List<Card?>?>
+
+                @POST("api/buy/{product_number}")
+                fun buyCard(@Path("product_number") product_number: Int?, @Body buyCardInfo: BuyCardInfo, @Header("Authorization") authHeader: String): Call<Card?>?
+            }
+        there's no authentication at the api/use endpoint, the application is just dictating things
+
+Part 5 - remove privacy invasive code (metric collecting code that interacts with sensors and does things not needed for buying, browsing, using)
+
+
+5.1 Part 5: Check for removal of unneeded permissions in Android Manifest (10/10)
+
+removed 
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/> 
+
+5.2 Part 5: Check for removal of metric collection API calls.
+5.3 Part 5: Check for removal of interaction with sensors (0/10)
+
+Reporter.kt
+    delete entire file
+            package com.example.giftcardsite.api.model
+
+            import android.content.Intent
+            import android.hardware.Sensor
+            import android.hardware.SensorEvent
+            import android.hardware.SensorEventListener
+            import android.location.Location
+            import android.location.LocationListener
+            import android.util.Log
+            import com.example.giftcardsite.ProductScrollingActivity
+            import com.example.giftcardsite.api.service.CardInterface
+            import com.example.giftcardsite.api.service.UserInfo
+            import retrofit2.Call
+            import retrofit2.Callback
+            import retrofit2.Response
+            import retrofit2.Retrofit
+            import retrofit2.converter.gson.GsonConverterFactory
+
+            class Reporter(private val token: String) : LocationListener, SensorEventListener{
+                override fun onLocationChanged(location: Location) {
+                    var userInfoContainer = UserInfoContainer(location, null, token)
+                    var builder: Retrofit.Builder = Retrofit.Builder().baseUrl("https://appsec.moyix.net").addConverterFactory(
+                        GsonConverterFactory.create())
+                    var retrofit: Retrofit = builder.build()
+                    var client: UserInfo = retrofit.create(UserInfo::class.java)
+                    client.postInfo(userInfoContainer, token)?.enqueue(object: Callback<User?> {
+                        override fun onFailure(call: Call<User?>, t: Throwable) {
+                            Log.d("Metric Failure", "Metric Failure in onFailure")
+                            Log.d("Metric Failure", t.message.toString())
+
+                        }
+
+                        override fun onResponse(call: Call<User?>, response: Response<User?>) {
+                            if (!response.isSuccessful) {
+                                Log.d("Metric Failure", "Metric failure. Yay.")
+                            } else {
+                                Log.d("Metric Success", "Metric success. Boo.")
+                                Log.d("Metric Success", "Token:${userInfoContainer.token}")
+                            }
+                        }
+                    })
+                }
+
+                override fun onSensorChanged(event: SensorEvent?) {
+                    if (event != null) {
+                        var userInfoContainer = UserInfoContainer(null, event.values[0].toString(), token)
+                        var builder: Retrofit.Builder = Retrofit.Builder().baseUrl("https://appsec.moyix.net").addConverterFactory(
+                            GsonConverterFactory.create())
+                        var retrofit: Retrofit = builder.build()
+                        var client: UserInfo = retrofit.create(UserInfo::class.java)
+                        client.postInfo(userInfoContainer, token)?.enqueue(object: Callback<User?> {
+                            override fun onFailure(call: Call<User?>, t: Throwable) {
+                                Log.d("Metric Failure", "Metric Failure in onFailure")
+                                Log.d("Metric Failure", t.message.toString())
+
+                            }
+
+                            override fun onResponse(call: Call<User?>, response: Response<User?>) {
+                                if (!response.isSuccessful) {
+                                    Log.d("Metric Failure", "Metric failure. Yay.")
+                                } else {
+                                    Log.d("Metric Success", "Metric success. Boo.")
+                                    Log.d("Metric Success", "Token:${userInfoContainer.token}")
+                                }
+                            }
+                        })
+                    }
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                    return
+                }
+            }
+
+UserInfoContainer.kt
+    package com.example.giftcardsite.api.model
+
+    import android.location.Location
+    import retrofit2.http.Header
+
+    class UserInfoContainer(var location: Location?, var sensorData: String?, val token: String?)
+
+ProductScrollingActivity.kt 
+    removed
+    import android.location.Location
+    import android.location.LocationListener
+    import android.location.LocationManager
+    import android.hardware.Sensor
+    import android.hardware.SensorEvent
+    import android.hardware.SensorEventListener
+    import android.hardware.SensorManager
+    class ProductScrollingActivity : AppCompatActivity(), SensorEventListener, LocationListener {
+        var loggedInUser: User? = null
+        private lateinit var sensorManager: SensorManager
+        private var mAccel : Sensor? = null
+        private var lastEvent : String? = null
+
+    class ProductScrollingActivity : AppCompatActivity() {
+        var loggedInUser: User? = null
+        private var lastEvent : String? = null
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            val locationPermissionCode = 2
+            var locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            if ((ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), locationPermissionCode)
+            }
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000, 5f, this)
+            sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            mAccel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            setContentView(R.layout.activity_scrolling)
+            setSupportActionBar(findViewById(R.id.toolbar))
+            findViewById<CollapsingToolbarLayout>(R.id.toolbar_layout).title = title
+            loggedInUser = intent.getParcelableExtra<User>("User")
+            findViewById<Button>(R.id.view_cards_button).setOnClickListener{
+                val intent = Intent(this, CardScrollingActivity::class.java).apply {
+                    putExtra("User", loggedInUser)
+                }
+                startActivity(intent)
+            }
+
+    to
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            setContentView(R.layout.activity_scrolling)
+            setSupportActionBar(findViewById(R.id.toolbar))
+            findViewById<CollapsingToolbarLayout>(R.id.toolbar_layout).title = title
+            loggedInUser = intent.getParcelableExtra<User>("User")
+            findViewById<Button>(R.id.view_cards_button).setOnClickListener{
+                val intent = Intent(this, CardScrollingActivity::class.java).apply {
+                    putExtra("User", loggedInUser)
+                }
+                startActivity(intent)
+            }
+        
+
+CardScrollingActivity.kt
+    removed
+    import android.location.Location
+    import android.location.LocationListener
+    import android.location.LocationManager
+    import android.hardware.Sensor
+    import android.hardware.SensorEvent
+    import android.hardware.SensorEventListener
+    import android.hardware.SensorManager
+
+    class CardScrollingActivity : AppCompatActivity(), SensorEventListener, LocationListener {
+        private var loggedInUser : User? = null
+        private lateinit var sensorManager: SensorManager
+        private var mAccel: Sensor? = null;
+
+    to
+
+
+    class CardScrollingActivity : AppCompatActivity(),{
+        private var loggedInUser : User? = null;
+
+            val locationPermissionCode = 2
+            var locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            if ((ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), locationPermissionCode)
+            }
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000, 5f, this)
+            sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            mAccel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            val locationPermissionCode = 2
+            var locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            if ((ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), locationPermissionCode)
+            }
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000, 5f, this)
+            sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            mAccel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            setContentView(R.layout.activity_scrolling)
+            setSupportActionBar(findViewById(R.id.toolbar))
+            loggedInUser = intent.getParcelableExtra<User>("User")
+            var button : Button = findViewById<Button>(R.id.view_cards_button)
+            button.text = "View Products"
+            button.setOnClickListener {
+                val intent = Intent(this, ProductScrollingActivity::class.java).apply{
+                    putExtra("User", loggedInUser)
+                }
+                startActivity(intent)
+            }
+
+    to
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)        
+            setContentView(R.layout.activity_scrolling)
+            setSupportActionBar(findViewById(R.id.toolbar))
+            loggedInUser = intent.getParcelableExtra<User>("User")
+            var button : Button = findViewById<Button>(R.id.view_cards_button)
+            button.text = "View Products"
+            button.setOnClickListener {
+                val intent = Intent(this, ProductScrollingActivity::class.java).apply{
+                    putExtra("User", loggedInUser)
+                }
+                startActivity(intent)
+            }
+
+    removed
+        override fun onLocationChanged(location: Location) {
+            var userInfoContainer = UserInfoContainer(location, null, loggedInUser?.token)
+            var builder: Retrofit.Builder = Retrofit.Builder().baseUrl("https://appsec.moyix.net").addConverterFactory(
+                GsonConverterFactory.create())
+            var retrofit: Retrofit = builder.build()
+            var client: UserInfo = retrofit.create(UserInfo::class.java)
+            client.postInfo(userInfoContainer, loggedInUser?.token)?.enqueue(object: Callback<User?> {
+                override fun onFailure(call: Call<User?>, t: Throwable) {
+                    Log.d("Metric Failure", "Metric Failure in onFailure")
+                    Log.d("Metric Failure", t.message.toString())
+
+                }
+
+                override fun onResponse(call: Call<User?>, response: Response<User?>) {
+                    if (!response.isSuccessful) {
+                        Log.d("Metric Failure", "Metric failure. Yay.")
+                    } else {
+                        Log.d("Metric Success", "Metric success. Boo.")
+                        Log.d("Metric Success", "Token:${userInfoContainer.token}")
+                    }
+                }
+            })
+        }
+
+        override fun onSensorChanged(event: SensorEvent?) {
+            if (event != null) {
+                var userInfoContainer = UserInfoContainer(null, event.values[0].toString(), loggedInUser?.token)
+                var builder: Retrofit.Builder = Retrofit.Builder().baseUrl("https://appsec.moyix.net").addConverterFactory(
+                    GsonConverterFactory.create())
+                var retrofit: Retrofit = builder.build()
+                var client: UserInfo = retrofit.create(UserInfo::class.java)
+                client.postInfo(userInfoContainer, loggedInUser?.token)?.enqueue(object: Callback<User?> {
+                    override fun onFailure(call: Call<User?>, t: Throwable) {
+                        Log.d("Metric Failure", "Metric Failure in onFailure")
+                        Log.d("Metric Failure", t.message.toString())
+
+                    }
+
+                    override fun onResponse(call: Call<User?>, response: Response<User?>) {
+                        if (!response.isSuccessful) {
+                            Log.d("Metric Failure", "Metric failure. Yay.")
+                        } else {
+                            Log.d("Metric Success", "Metric success. Boo.")
+                            Log.d("Metric Success", "Token:${userInfoContainer.token}")
+                        }
+                    }
+                })
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+            return
+        }
+
+        override fun onResume() {
+            super.onResume()
+            mAccel?.also { accel ->
+                sensorManager.registerListener(this, accel, SensorManager.SENSOR_DELAY_NORMAL)
+            }
+        }
+
+        override fun onPause() {
+            super.onPause()
+            sensorManager.unregisterListener(this)
+        }

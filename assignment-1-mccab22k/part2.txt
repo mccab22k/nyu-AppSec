@@ -1,0 +1,102 @@
+
+## Part 1:
+It's worth noting that I originally created my signed keys and set up SSH / GPG when the assignment was released. However, these did not show up as verified. When I was moving my set up to my desktop, re-setting this up still did not show up as verified...however for some reason, when I enabled email privacy settings that then prevented me from pushing, then disabled them and committed, my commits are now verified...a glitch on github's end? One other student had this issue and I helped him resolve it.
+
+Regardless, my actions are now setup
+
+Quick reference:
+	To compile the gift card reader
+		gcc -g -o giftcardreader giftcardreader.c
+	To run the giftcard reader on a nested file that the autograder also runs on (this is nice so I don't confuse duplicates)	
+		./giftcardreader 1 testcases/invalid/hang.gft 
+	To generate the gift card file
+		python3 genanim.py trytohang.gft
+		python3 gengift.py trytocrash.gft
+	To run tests -- <make test> is also the command we stick in the YAML
+		make test
+		./runtests.sh
+	echo $?
+Notes:
+# data = data.decode('UTF-8') # does not work
+gift card type > and < 3 is already handled ??
+
+### preliminary research
+For my crash1 file I originally modified the genanim.py line 7 where it sets the name of the merchant, so that the name length is too long. This results in an "unknown record type: 67" error, so since the code already handles this, I had to find another error...
+
+I was disappointed the code checks for number of arguments and if file path exists
+
+The instructions say to manipualte malloc but I still got confused. 
+
+
+############################
+##### CRASH SOLUTIONS ######
+############################
+All of my crashes are caused by SEGMENTATION FAULT (CORE DUMPED)
+
+To fix this, we insert in the 
+
+	struct this gift card
+        if (ptr ==NULL){printf("NULL found \n"); exit(1);} // I previously had this as return 0, but then it had to go to the next line to do error handling in main
+	
+Before I realized I needed to use exit(1) I had also added this in main. Now it's unneeded but it also dealt with the seg fault.
+
+	main
+	    if(thisone==NULL){printf("pointer is 0, exit to prevent crash\n");return 0;} // I was doing some error handling in main
+
+These fixes check for NULL pointers being passed through, which cause seg faults and make the code exit. Each seg fault crash has a different origin below: 
+
+############################
+#### CRASH 1 FOREIGN TEXT AS GFT
+I ended up saving a foreign text input as a gft and using that to create a crash--this also gives a segmentation fault error and is solved using the same solution as crash2. We can solve it using the same solution as 2 because GFT, a hex file, doesn't actually read or render foreign characters as hex.
+
+this is a seg fault as well, though different origin case. This is different than saving a text file with english text as a gft--those run successfully (as shown by crash3 which is not in the testcases folder)
+
+############################
+### CRASH2 WHITE SPACE TO NULL
+for my crash2 file, I change the white space before the name of the store to null values, which caused a "segmentation fault (core dumped)". I manipulated this manually. 
+
+Exploratory research:
+Crash3 is also a text file like crash1 but doesn't show as a text in the thumbnail or cause issues.
+Cov 1 / 2 demo other things related to this
+
+
+
+############################
+### HANG
+For hang  at first I made it really really large, modifying the genanim lines 
+	data += b'\x08' * 1024     # I changed 256 to 1024
+	data += b'\x08' * (2**24) # I changed 2*256 to 2**24 
+
+however, this actually is also already handled so I had to do some more investigating.
+
+in VOID ANIMATE there is a WHILE loop with a SWITCH case statement and at the end of the SWITCH (after the switch but inside the while) there is a code < pc+=3 >. This code increases the pc variable by 3 every time the function goes through the loop. I understand that this increase should lead to the variable being greater than the size of program plus 256, which the while loop checks for...
+
+    while (pc < program+256) 
+
+ So I need to manipulate the arg1 which is set by these different lines...
+
+So I need to manipulate the msg
+
+If you go down to 
+
+            case 0x09:
+                pc += (char)arg1;
+
+this is our first opportunity to mess with pc, and we need an arg1 that is going to be -3 in hex at 0x09
+
+In genanim, I change
+
+		data += b'\x08'              # Program made entirely of "end program" (256 bytes)
+
+to
+
+		data += b'\x09'              # Program made entirely of "end program" (256 bytes)
+
+I then messed around and added a data +=b'\xFF' trying random characters until I landed on FA
+
+	While I was incrementing, I set up a print statement to help me out.
+
+	I fixed this with 
+        if (arg1 == *(pc-3)){
+            printf("x09 is being exploited, exiting now\n");
+            exit(1); }

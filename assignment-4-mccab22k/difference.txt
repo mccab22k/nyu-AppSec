@@ -1,0 +1,36 @@
+Intents, when not handled correctly, can cause problems. Take a look at the code on lines 69 to 73 of SecondFragment.kt and lines 68 to 70 of ThirdFragment.kt. These are two different ways of handling intents. For this portion of the assignment, you should create a text file, called difference.txt, which answers the following questions in three sentences or fewer.
+
+    1. What are the two types of Intents?
+    According to lecture notes (module 11, android security, android intents, the two types of intents are explicit and implicit.
+    Explicit intents have a specified component (via setComponent(ComponentName) or setClass(Context,Class)) which provides the exact class to be run
+    Implicit intents have not a specified component; instead they must include enough information for the system to determine which of the available components is best to run for that intent
+    
+    2. Which of these Intents are (generally) more secure?
+    Explicit are more secure because they have a specified component to determine what is allowed to run for that intent, whereas implicit allow an application without a permission to gain additional privileges through another application.  
+    
+    3. What type of Intent is shown on lines 69 to 73 of SecondFragment.kt?
+	This is implicit--no details for components or class are provided
+                       var intent = Intent(Intent.ACTION_VIEW)
+                        intent.type = "text/giftcards_browse"
+                        intent.data = Uri.parse("https://appsec.moyix.net/api/index")
+                        intent.putExtra("User", loggedInUser);
+                        startActivity(intent)
+    
+    4. What type of Intent is shown on lines 68 to 70 of ThirdFragment.kt?
+    	This is explicit--we know this because the specified component (activity) and class (ProductScrollingActivity) are provided.
+
+                        var intent = Intent(activity, ProductScrollingActivity::class.java)
+                        intent.putExtra("User", loggedInUser);
+                        startActivity(intent)
+    
+    5. Which of these two Intents is the proper way to do an Intent?
+    	Explicit intent is more secure / the proper way (so third fragment)
+
+As the last question above hinted, one of these two Intents is not correct. Fix the incorrect Intent, then in three sentences or fewer discuss in difference.txt which file you modified and why.
+
+This is fixed by changing 
+                       var intent = Intent(Intent.ACTION_VIEW)
+                        intent.type = "text/giftcards_browse"
+                        intent.data = Uri.parse("https://appsec.moyix.net/api/index")                       
+                          to
+                       var intent = Intent(activity, ProductScrollingActivity::class.java)

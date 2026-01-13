@@ -1,0 +1,23 @@
+FUZZING
+############################
+### FUZZER 1 USING A "." for 4th character
+I noticed specifically that starting the hex editor with 00 00 00 and then inserting BD would cause a seg fault as well, so the code isn't equipped to take a char for initial input (otuside of as the very first three chars)
+These cause seg faults:
+00 00 00 BD .
+
+It's this exact usage of BD, that passes in an issue.
+This is fixed by the same seg fault code from crash 1 and 2
+I ended up messing around manually in order to determine this, and found that these also
+inconsistenly cause seg faults and I'm not sure why
+00 00 00 00 5E ^ (I don't know why you can't put 5E earlier)
+00 00 00 00 40 @
+00 00 00 00 25 %
+00 00 00 00 21 !
+
+Fuzzer 2
+
+heap buffer overflow THAT TOOK ME SO LONG TO FIX
+I FIXED THIS IN MAIN, using GDB... it had to do with argv!!!
+    if (sizeof(argv)!=3){
+        printf("finally\n");
+        exit(1);}

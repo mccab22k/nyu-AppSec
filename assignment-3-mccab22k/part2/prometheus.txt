@@ -1,0 +1,79 @@
+Part 2 Prometheus
+
+I removed unwanted monitoring, expand reasonable monitoring, and add prometheus to the kube cluster.
+
+Had to initially install monitoring with prometheus
+curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+chmod 700 get_helm.sh
+./get_helm.sh
+
+Removal from views.py:
+
+        @47
+        # if pword not in graphs.keys():
+        #     graphs[pword] = Counter(f'counter_{pword}', 'The total number of '\
+        #       + f'times {pword} was used')
+        # graphs[pword].inc()
+This is removed to because it stores the password in prometheus logs in plaintext
+
+In order to expand reasonable monitoring we can implement a prometheuscounter that counts the number of times 404 is returned
+
+graphs['404counter'].inc() to increment each times
+at lines 103, 109, 155, 161, 174, 260
+
+and
+graphs['404counter'] = Counter('database_error_return_404', 'total number' \
+  + ' of times 404 returns')
+
+at line 29
+
+to deploy, we already installed helm
+
+now we need to install the prometehus repo
+> helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+> helm search repo prometheus-community
+> helm install prometheus prometheus-community/prometheus
+
+
+expose the prometheus service via nodeport by configuring the proxy to forward data from prometheus to endpoint.
+> after installing prometheus command line returns me this, which I ran:
+
+        Get the Prometheus server URL by running these commands in the same shell:
+
+                export POD_NAME=$(kubectl get pods --namespace default -l "app.kubernetes.io/name=prometheus,app.kubernetes.io/instance=prometheus" -o jsonpath="{.items[0].metadata.name}")
+                
+                kubectl --namespace default port-forward $POD_NAME 9090
+
+
+
+check services to ensure everything is running
+expose service url
+
+check yml files being used to run prometheus > ran the following and got these returns
+> kubectl get configmaps
+        NAME                      DATA   AGE
+        kube-root-ca.crt          1      2d2h
+        prometheus-alertmanager   1      40h
+        prometheus-server         6      40h
+
+then ran
+kubectl get configmap prometheus-alertmanager -o yaml > prometheus-alertmanager
+kubectl get configmap prometheus-server -o -yaml > prometheus-server
+
+to output the configmaps in their initial forms.
+
+I ran
+kubectl exec -it proxy-58b495d6cc-p829z env
+to get the port that I'm monitoring since we know that we need to point prometheus at the proxy since we need the proxy's domain / services of the pod of the proxy
+
+So I add 8000 (which I got in the django-deploy.yaml) to the yaml to monitor, creating a job
+> kubectl edit configmap prometheus-server
+
+    - job_name: django
+      static_configs:
+      - targets:
+        - proxy-service:8080
+
+I noticed that using the private IP 192.168.58.2:30371/ for my proxy-service definitely works for the 404 when I click the endpoint, but with 8080 it does have some issues--talked to Mauro, will check with Andrew about this
+
+targets:["proxy-service:8080"]
